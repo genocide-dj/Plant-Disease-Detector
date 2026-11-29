@@ -405,9 +405,9 @@
 <!-- HERO -->
 <div class="hero" id="upload">
     <div class="hero-text">
-        <div class="badge">🤖 AI Powered • 99.5% Accuracy</div>
+        <div class="badge">🤖 Experimental AI Leaf Analysis</div>
         <h1>Detect Plant <span>Diseases</span> Instantly</h1>
-        <p>Upload a leaf image and our advanced AI model will identify the disease, show you exactly where it is, and provide treatment advice — in seconds.</p>
+        <p>Upload a leaf image and our advanced AI model will identify the disease, show the image regions influencing its prediction, and provide treatment advice — in seconds.</p>
         <div class="hero-stats">
             <div class="stat">
                 <div class="number">38</div>
@@ -418,12 +418,12 @@
                 <div class="label">Plant Species</div>
             </div>
             <div class="stat">
-                <div class="number">99.5%</div>
-                <div class="label">Accuracy</div>
+                <div class="number">Top 3</div>
+                <div class="label">Predictions</div>
             </div>
             <div class="stat">
-                <div class="number">87K+</div>
-                <div class="label">Training Images</div>
+                <div class="number">224px</div>
+                <div class="label">Analysis Crop</div>
             </div>
         </div>
     </div>
@@ -431,16 +431,17 @@
     <div class="upload-card">
         <h2>🔍 Analyze Your Plant</h2>
         <p>Upload a clear photo of the affected leaf for best results</p>
-        <div class="upload-box" onclick="document.getElementById('fileInput').click()">
+        <div id="uploadBox" class="upload-box" role="button" tabindex="0" aria-label="Choose a leaf image" onclick="document.getElementById('fileInput').click()">
             <div class="upload-icon">📸</div>
             <div class="upload-text">Click to upload or drag & drop</div>
             <div class="upload-sub">JPG, PNG supported • Max 10MB</div>
-            <input type="file" id="fileInput" accept="image/*" onchange="previewImage(event)">
+            <input type="file" id="fileInput" accept="image/jpeg,image/png" onchange="previewImage(event)">
             <img id="preview" src="" alt="Preview">
         </div>
         <button class="detect-btn" id="predictBtn" onclick="predict()" disabled>
             🔍 Detect Disease
         </button>
+        <p id="uploadError" role="alert" style="color:#b91c1c"></p>
         <div id="loading">
             <div class="spinner"></div>
             <p style="color:#2d7a3a; font-size:0.9rem;">Analyzing your plant...</p>
@@ -485,7 +486,7 @@
             <div class="step-num">2</div>
             <div class="step-icon">🧠</div>
             <h3>AI Analysis</h3>
-            <p>EfficientNet-B3 model analyzes with 99.5% accuracy</p>
+            <p>EfficientNet-B3 suggests possible conditions; results need confirmation</p>
         </div>
         <div class="step">
             <div class="step-num">3</div>
@@ -554,7 +555,7 @@
         </div>
 
         <div class="modal-card">
-            <h3>🏆 Top Detection</h3>
+            <h3>🏆 Model Suggestion</h3><p id="resultMessage" role="status"></p>
             <div class="top-result">
                 <div class="disease-name" id="topPrediction"></div>
                 <div class="confidence-badge" id="topConfidence"></div>
@@ -567,10 +568,10 @@
         </div>
 
         <div class="modal-card">
-            <h3>🔥 Grad-CAM Heatmap</h3>
+            <h3>🔥 Grad-CAM Heatmap</h3><p id="heatmapMessage"></p>
             <div class="images-row">
                 <div class="img-box">
-                    <p>Original Image</p>
+                    <p>Image Crop Analyzed</p>
                     <img id="originalImg" src="" alt="Original">
                 </div>
                 <div class="img-box">
@@ -604,71 +605,6 @@
     </div>
 </div>
 
-<script>
-    let uploadedFile = null;
-
-    function previewImage(event) {
-        const file = event.target.files[0];
-        if (!file) return;
-        uploadedFile = file;
-        const reader = new FileReader();
-        reader.onload = e => {
-            const preview = document.getElementById('preview');
-            preview.src = e.target.result;
-            preview.style.display = 'block';
-            document.getElementById('originalImg').src = e.target.result;
-            document.getElementById('predictBtn').disabled = false;
-        };
-        reader.readAsDataURL(file);
-    }
-
-    async function predict() {
-        if (!uploadedFile) return;
-        document.getElementById('loading').style.display = 'block';
-        document.getElementById('predictBtn').disabled = true;
-
-        const formData = new FormData();
-        formData.append('file', uploadedFile);
-
-        try {
-            const response = await fetch('/predict', { method: 'POST', body: formData });
-            const data = await response.json();
-
-            document.getElementById('topPrediction').textContent = data.predictions[0].display_name;
-            document.getElementById('topConfidence').textContent = `${data.predictions[0].confidence}% Confidence`;
-
-            const bars = document.getElementById('predictionBars');
-            bars.innerHTML = '';
-            const fillClasses = ['', 'second', 'third'];
-            data.predictions.forEach((p, i) => {
-                bars.innerHTML += `
-                    <div class="bar-item">
-                        <span class="bar-label">${p.display_name}</span>
-                        <div class="bar-wrap">
-                            <div class="bar-fill ${fillClasses[i]}" style="width:${p.confidence}%"></div>
-                        </div>
-                        <span class="bar-pct">${p.confidence}%</span>
-                    </div>`;
-            });
-
-            document.getElementById('gradcamImg').src = 'data:image/jpeg;base64,' + data.gradcam;
-            document.getElementById('symptoms').textContent = data.disease_info.symptoms;
-            document.getElementById('cause').textContent = data.disease_info.cause;
-            document.getElementById('treatment').textContent = data.disease_info.treatment;
-            document.getElementById('prevention').textContent = data.disease_info.prevention;
-
-            document.getElementById('resultModal').style.display = 'block';
-        } catch (err) {
-            alert('Error: ' + err.message);
-        } finally {
-            document.getElementById('loading').style.display = 'none';
-            document.getElementById('predictBtn').disabled = false;
-        }
-    }
-
-    function closeModal() {
-        document.getElementById('resultModal').style.display = 'none';
-    }
-</script>
+<script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </body>
 </html>

@@ -1,5 +1,13 @@
-kaggle.json
-kaggle (1).json
+kaggle*.json
+.env
+.env.*
+!.env.example
 __pycache__/
 *.pyc
-.env
+.venv/
+.pytest_cache/
+*.pth
+*.pt
+
+archive.zip
+field-test/

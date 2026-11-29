@@ -1,205 +1,75 @@
-# 🌿 PlantDoc — AI Plant Disease Detector
+# PlantDoc — experimental plant disease classifier
 
-> Detect plant diseases instantly from leaf images using deep learning, with treatment advice and Indian government farming policy information.
+Flask + PyTorch EfficientNet-B3 application for 38 plant/condition classes across 14 species (26 disease classes and 12 healthy classes).
 
-**Author:** Aman Kumar  
-**GitHub:** [genocide-dj/Plant-Disease-Detector](https://github.com/genocide-dj/Plant-Disease-Detector)  
-**Model:** [iAmantripathi/plant-disease-detector](https://huggingface.co/iAmantripathi/plant-disease-detector)
+## Security action required
 
----
+Two Kaggle API keys were previously committed. Revoke them in Kaggle, even after merging their deletion. A GitHub token was also embedded in this checkout's remote URL; revoke that token in GitHub. The remote now uses a clean HTTPS URL, and local Kaggle files are ignored and untracked. Existing Git history still contains the Kaggle credentials. After revocation, coordinate any history cleanup with collaborators; do not blindly force-push.
 
-## 🚀 Live Demo
+## Run locally
 
-> Deployment coming soon on Render.com
+Use Python 3.11. The existing Windows environment is `plantdisease`:
 
----
-
-## 📸 Features
-
-- **AI Disease Detection** — Upload a leaf photo and get instant diagnosis across 38 disease classes and 14 plant species
-- **99.5% Accuracy** — EfficientNet-B3 model trained on 87,900+ images
-- **Grad-CAM Heatmap** — Visualize exactly which part of the leaf the AI focused on
-- **Top 3 Predictions** — Confidence scores for the top 3 possible diseases
-- **Disease Information** — Symptoms, causes, treatment, and prevention for every disease
-- **Plant Encyclopedia** — Dedicated pages for all 14 supported plant species
-- **Indian Farming Policies** — Government schemes like PM-KISAN, PMFBY, Kisan Credit Card and more
-- **Farmer Helplines** — Official Indian government helpline numbers
-
----
-
-## 🌱 Supported Plants
-
-| Plant | Conditions Covered |
-|-------|--------------------|
-| 🍎 Apple | Apple Scab, Black Rot, Cedar Apple Rust |
-| 🍅 Tomato | Early Blight, Late Blight, Leaf Mold, Spider Mites, and more |
-| 🥔 Potato | Early Blight, Late Blight |
-| 🌽 Corn | Gray Leaf Spot, Common Rust, Northern Leaf Blight |
-| 🍇 Grape | Black Rot, Esca, Leaf Blight |
-| 🍓 Strawberry | Leaf Scorch |
-| 🍑 Peach | Bacterial Spot |
-| 🫑 Bell Pepper | Bacterial Spot |
-| 🍒 Cherry | Powdery Mildew |
-| 🍊 Orange | Citrus Greening (HLB) |
-| 🫐 Blueberry | Healthy detection |
-| 🍓 Raspberry | Healthy detection |
-| 🌱 Soybean | Healthy detection |
-| 🎃 Squash | Powdery Mildew |
-
----
-
-## 🧠 Model Details
-
-| Property | Value |
-|----------|-------|
-| Architecture | EfficientNet-B3 |
-| Training Images | 87,900+ |
-| Classes | 38 (37 diseases + healthy) |
-| Validation Accuracy | 99.5% |
-| Training Platform | Google Colab (T4 GPU) |
-| Model Hosting | Hugging Face Hub |
-
----
-
-## 🛠️ Tech Stack
-
-| Component | Technology |
-|-----------|------------|
-| Backend | Flask (Python) |
-| Deep Learning | PyTorch + timm |
-| Model | EfficientNet-B3 |
-| Explainability | Grad-CAM (pytorch-grad-cam) |
-| Model Hosting | Hugging Face Hub |
-| Frontend | HTML + CSS + Vanilla JS |
-| Deployment | Render.com (coming soon) |
-
----
-
-## 📁 Project Structure
-
-```
-Plant-Disease-Detector/
-├── app.py                          # Flask backend
-├── diseases.py                     # Disease info database
-├── class_indices.json              # Class label mappings
-├── requirements.txt                # Python dependencies
-├── Procfile                        # Render deployment config
-├── templates/
-│   ├── home.html                   # Home page with upload UI
-│   ├── plant.html                  # Individual plant detail page
-│   └── policies.html               # Indian government farming policies
-└── PlantDiseaseDetector_Training.ipynb   # Model training notebook
-```
-
----
-
-## ⚙️ How It Works
-
-```
-User uploads leaf image
-        ↓
-Flask receives image
-        ↓
-EfficientNet-B3 classifies disease
-        ↓
-Grad-CAM generates heatmap
-        ↓
-Disease info fetched from database
-        ↓
-Results displayed (disease, confidence, heatmap, treatment)
-```
-
----
-
-## 🚀 Running Locally
-
-### Prerequisites
-- Python 3.11
-- Anaconda (recommended)
-
-### Setup
-
-```bash
-# Clone the repository
-git clone https://github.com/genocide-dj/Plant-Disease-Detector.git
-cd Plant-Disease-Detector
-
-# Create conda environment
-conda create -n plantdisease python=3.11 -y
+```powershell
 conda activate plantdisease
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Run the app
+cd E:\PlantDisease
 python app.py
 ```
 
-Then open your browser at `http://127.0.0.1:5000`
+Open http://127.0.0.1:5000. For a new environment:
 
-> The model (~130MB) will be automatically downloaded from Hugging Face on first run.
-
----
-
-## 📦 Requirements
-
-```
-flask
-torch
-torchvision
-timm
-opencv-python
-pillow
-numpy
-huggingface-hub
-grad-cam
-gunicorn
+```sh
+python -m venv .venv
+# Activate .venv for your shell, then:
+python -m pip install -r requirements.txt
+python app.py
 ```
 
----
+Direct dependencies are pinned to the local environment's versions. A clean Linux installation must still pass CI before release; this is not a complete transitive lockfile. `grad-cam` requires `opencv-python`, so do not also install the headless distribution into the same environment.
 
-## 🇮🇳 Indian Farming Policies Covered
+The model downloads on the first readiness check or prediction. Revision is fixed in `inference.py` to `bdd5d0dd60af6f4970a04ef62b3e173c2d4d98af`. Set `MODEL_PATH` to a trusted local checkpoint to avoid downloads. `torch.load` uses `weights_only=True`, and the checkpoint's label mapping is checked against the application's mapping. Image preprocessing matches the notebook: resize shortest edge to 256, center crop 224, then ImageNet normalization. The displayed image and heatmap use that same crop.
 
-- **PM-KISAN** — ₹6,000/year direct income support
-- **PMFBY** — Crop insurance at low premiums
-- **PM Krishi Sinchai Yojana** — Up to 55% subsidy on irrigation
-- **Paramparagat Krishi Vikas Yojana** — ₹50,000/hectare for organic farming
-- **Kisan Credit Card** — Credit at 4% interest rate
-- **eNAM** — National Agriculture Market for better prices
-- **Digital Agriculture Mission** — Drone subsidies and smart farming
-- **Soil Health Card Scheme** — Free soil testing every 2 years
-- **MIDH** — Up to 100% subsidy for horticulture
+## Configuration
 
----
+Set environment variables in your shell or hosting dashboard. `.env.example` is a reference; the app does not load `.env` files automatically.
 
-## 📊 Dataset
+- `PORT`: development server port, default 5000; Gunicorn default 8000.
+- `MODEL_PATH`: optional trusted local checkpoint path.
+- `TORCH_NUM_THREADS`: default 2.
+- `CONFIDENCE_THRESHOLD`: default 0.70.
+- `CONFIDENCE_MARGIN`: default 0.15 between the top two probabilities.
 
-**New Plant Diseases Dataset** from Kaggle  
-- 87,900 images across 38 classes  
-- 14 plant species  
-- Train/Validation split included  
-- [View Dataset](https://www.kaggle.com/datasets/vipoooool/new-plant-diseases-dataset)
+Confidence defaults are provisional, not calibrated guarantees. They withhold disease-specific advice on uncertain results; they do **not** reliably detect unrelated images or unsupported plants. This requires additional data and evaluation, and potentially a separate rejection model. This project is an experimental demo, not a validated diagnostic service. Grad-CAM shows model attention, not confirmed disease boundaries. The notebook's validation accuracy is not a measurement of field-photo accuracy.
 
----
+## Tests
 
-## 🤝 Contributing
+```sh
+python -m unittest discover -s tests -v
+```
 
-Pull requests are welcome! For major changes, please open an issue first.
+For real-model tests, set `RUN_MODEL_TESTS=1`. To test using an already cached model without network access, also set `HF_HUB_OFFLINE=1`.
 
----
+```powershell
+$env:RUN_MODEL_TESTS='1'
+$env:HF_HUB_OFFLINE='1'
+python -m unittest discover -s tests -v
+node tests/test_frontend.cjs
+```
 
-## 📄 License
+Model tests use synthetic images to verify execution, preprocessing, output format, uncertainty handling, and Grad-CAM hook cleanup. They do not measure classification accuracy. A release also needs labeled real leaf images, unsupported-input tests, and latency/memory measurements on the actual host.
 
-This project is open source and available under the [MIT License](LICENSE).
+## Linux deployment
 
----
+The Procfile runs `gunicorn -c gunicorn.conf.py app:app`: one process and two threads, with only one prediction at a time. Concurrent prediction requests receive HTTP 429. Configure the platform's health check to `/readyz` so traffic starts after model loading; `/healthz` checks only the HTTP process. Allow time for the initial model download and load. Use HTTPS at the hosting platform or reverse proxy.
 
-## 👤 Author
+For Render, select Python 3.11, use `pip install -r requirements.txt` as the build command and the Procfile command as the start command. Ensure the Linux image includes OpenCV's system libraries (commonly `libgl1` and `libglib2.0-0` on Debian-based systems). Check the platform build and startup logs before exposing the service. For a CPU-only host, install the matching torch/torchvision CPU wheels using PyTorch's official CPU package index before installing the requirements. This Windows checkout has not validated a clean Linux build or a hosting plan's available RAM.
 
-**Aman Kumar**  
-- GitHub: [@genocide-dj](https://github.com/genocide-dj)  
-- Hugging Face: [@iAmantripathi](https://huggingface.co/iAmantripathi)
+Uploads accept JPEG/PNG up to 10 MB and 16 megapixels. API errors are JSON, invalid images are rejected, and uploads are not written to disk. Low-confidence results withhold treatment, while heatmap failures do not discard otherwise valid predictions.
 
----
+## Before public release
 
-*Built with ❤️ using PyTorch, Flask, and EfficientNet-B3*
+1. Revoke exposed Kaggle and GitHub credentials; merge the untracking changes.
+2. Pass clean Linux CI and run `/readyz` and `/predict` on the intended host.
+3. Evaluate labeled field photos and unrelated images; calibrate rejection thresholds.
+4. Review treatment and government-policy content against current authoritative sources. Those content claims were not verified by the code fixes.
+5. Add a license if you want to publish under one; no license grant is implied here.

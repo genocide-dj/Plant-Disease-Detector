@@ -1,116 +1,109 @@
-from flask import Flask, render_template, request, jsonify, redirect, url_for
-import torch
-import torchvision.transforms as transforms
-import timm
-from PIL import Image
-import numpy as np
-import cv2
-import base64
-import json
+"""HTTP layer: validate uploads before invoking the model."""
 import io
 import os
-from huggingface_hub import hf_hub_download
-from pytorch_grad_cam import GradCAM
-from pytorch_grad_cam.utils.image import show_cam_on_image
-from diseases import PLANTS, get_disease_info
+import threading
+import warnings
+from flask import Flask, jsonify, redirect, render_template, request, url_for
+from PIL import Image, ImageOps, UnidentifiedImageError
+from werkzeug.exceptions import HTTPException
+from diseases import PLANTS
 
-app = Flask(__name__)
+MAX_FILE_BYTES = 10 * 1024 * 1024
+MAX_PIXELS = 16_000_000
 
-# ── Load class names ──────────────────────────────────────────
-with open("class_indices.json") as f:
-    class_indices = json.load(f)
-idx_to_class = {int(k): v for k, v in class_indices.items()}
-NUM_CLASSES = len(idx_to_class)
 
-# ── Load model ────────────────────────────────────────────────
-print("Loading model from Hugging Face...")
-model_path = hf_hub_download(
-    repo_id="iAmantripathi/plant-disease-detector",
-    filename="best_model.pth"
-)
-model = timm.create_model("efficientnet_b3", pretrained=False, num_classes=NUM_CLASSES)
-checkpoint = torch.load(model_path, map_location="cpu")
-if "model_state_dict" in checkpoint:
-    model.load_state_dict(checkpoint["model_state_dict"])
-else:
-    model.load_state_dict(checkpoint)
-model.eval()
-print("Model loaded!")
+def decode_image(stream):
+    payload = stream.read(MAX_FILE_BYTES + 1)
+    if not payload or len(payload) > MAX_FILE_BYTES:
+        raise ValueError('Upload a nonempty image no larger than 10 MB.')
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', Image.DecompressionBombWarning)
+        with Image.open(io.BytesIO(payload)) as probe:
+            if probe.format not in {'JPEG', 'PNG'}:
+                raise ValueError('Only JPEG and PNG images are supported.')
+            if probe.width * probe.height > MAX_PIXELS:
+                raise ValueError('Use at most 16 megapixels.')
+            probe.verify()
+        with Image.open(io.BytesIO(payload)) as image:
+            return ImageOps.exif_transpose(image).convert('RGB')
 
-# ── Transform ─────────────────────────────────────────────────
-transform = transforms.Compose([
-    transforms.Resize((224, 224)),
-    transforms.ToTensor(),
-    transforms.Normalize([0.485, 0.456, 0.406],
-                         [0.229, 0.224, 0.225])
-])
 
-# ── Grad-CAM ──────────────────────────────────────────────────
-def generate_gradcam(img_pil, input_tensor):
-    target_layer = model.conv_head
-    cam = GradCAM(model=model, target_layers=[target_layer])
-    grayscale_cam = cam(input_tensor=input_tensor.unsqueeze(0))[0]
-    img_np = np.array(img_pil.resize((224, 224))) / 255.0
-    visualization = show_cam_on_image(img_np.astype(np.float32), grayscale_cam, use_rgb=True)
-    _, buffer = cv2.imencode(".jpg", cv2.cvtColor(visualization, cv2.COLOR_RGB2BGR))
-    return base64.b64encode(buffer).decode("utf-8")
+def create_app(engine=None):
+    app = Flask(__name__)
+    app.config['MAX_CONTENT_LENGTH'] = MAX_FILE_BYTES + 64 * 1024
+    gate = threading.Lock()
+    engine_lock = threading.Lock()
 
-# ── Routes ────────────────────────────────────────────────────
-@app.route("/")
-def home():
-    return render_template("home.html", plants=PLANTS)
+    def get_engine():
+        nonlocal engine
+        with engine_lock:
+            if engine is None:
+                from inference import Predictor
+                engine = Predictor()
+            return engine
 
-@app.route("/policies")
-def policies():
-    return render_template("policies.html")
+    @app.errorhandler(HTTPException)
+    def http_error(error):
+        message = 'Upload is too large. Maximum file size is 10 MB.' if error.code == 413 else error.description
+        return jsonify(error=message), error.code
 
-@app.route("/plant/<plant_key>")
-def plant_detail(plant_key):
-    plant = PLANTS.get(plant_key)
-    if not plant:
-        return redirect(url_for("home"))
-    return render_template("plant.html", plant=plant, plant_key=plant_key)
+    @app.get('/')
+    def home():
+        return render_template('home.html', plants=PLANTS)
 
-@app.route("/predict", methods=["POST"])
-def predict():
-    if "file" not in request.files:
-        return jsonify({"error": "No file uploaded"}), 400
-    file = request.files["file"]
-    img = Image.open(file.stream).convert("RGB")
-    input_tensor = transform(img)
+    @app.get('/policies')
+    def policies():
+        return render_template('policies.html')
 
-    with torch.no_grad():
-        outputs = model(input_tensor.unsqueeze(0))
-        probs = torch.softmax(outputs, dim=1)[0]
-        top3 = torch.topk(probs, 3)
+    @app.get('/plant/<plant_key>')
+    def plant_detail(plant_key):
+        plant = PLANTS.get(plant_key)
+        if plant is None:
+            return redirect(url_for('home'))
+        return render_template('plant.html', plant=plant, plant_key=plant_key)
 
-    predictions = []
-    for i in range(3):
-        idx = top3.indices[i].item()
-        conf = top3.values[i].item() * 100
-        class_name = idx_to_class[idx]
-        info = get_disease_info(class_name)
-        predictions.append({
-            "class": class_name,
-            "display_name": f"{info['plant']} - {info['disease_name']}",
-            "confidence": round(conf, 2)
-        })
+    @app.get('/healthz')
+    def health():
+        return jsonify(status='ok')
 
-    top_class = idx_to_class[top3.indices[0].item()]
-    disease_info = get_disease_info(top_class)
-    gradcam_img = generate_gradcam(img, input_tensor)
+    @app.get('/readyz')
+    def ready():
+        try:
+            get_engine()
+            return jsonify(status='ready')
+        except Exception:
+            app.logger.exception('Model initialization failed')
+            return jsonify(error='Model is unavailable.'), 503
 
-    # Convert original image to base64
-    buffered = io.BytesIO()
-    img.save(buffered, format="JPEG")
-    original_b64 = base64.b64encode(buffered.getvalue()).decode("utf-8")
+    @app.post('/predict')
+    def predict():
+        upload = request.files.get('file')
+        if upload is None or not upload.filename:
+            return jsonify(error='Choose a JPEG or PNG image first.'), 400
+        if not gate.acquire(blocking=False):
+            return jsonify(error='Another image is being analyzed. Try again shortly.'), 429
+        try:
+            try:
+                image = decode_image(upload.stream)
+            except (ValueError, UnidentifiedImageError, OSError, SyntaxError,
+                    Image.DecompressionBombError, Image.DecompressionBombWarning):
+                return jsonify(error='Invalid image. Upload a JPEG or PNG up to 10 MB and 16 megapixels.'), 400
+            try:
+                predictor = get_engine()
+            except Exception:
+                app.logger.exception('Model initialization failed')
+                return jsonify(error='Model is unavailable. Please try again later.'), 503
+            try:
+                return jsonify(predictor.predict(image))
+            except Exception:
+                app.logger.exception('Prediction failed')
+                return jsonify(error='Analysis failed. Please try another image.'), 500
+        finally:
+            gate.release()
 
-    return jsonify({
-        "predictions": predictions,
-        "gradcam": gradcam_img,
-        "original": original_b64,
-        "disease_info": disease_info
-    })
+    return app
 
-if __name__ == "__main__":
-    app.run(debug=True)
+
+app = create_app()
+if __name__ == '__main__':
+    app.run(host='127.0.0.1', port=int(os.environ.get('PORT', '5000')), debug=False)
