@@ -1,75 +1,228 @@
-# PlantDoc — experimental plant disease classifier
+# 🌿 PlantDoc — Plant Disease Detection
 
-Flask + PyTorch EfficientNet-B3 application for 38 plant/condition classes across 14 species (26 disease classes and 12 healthy classes).
+PlantDoc is an experimental plant-health application built with **PyTorch, EfficientNet-B3, Streamlit, and Flask**. It classifies leaf images into **38 plant-condition classes across 14 plant species**, with top-three predictions, uncertainty handling, and Grad-CAM visualizations.
 
-## Security action required
+## Live Demo
 
-Two Kaggle API keys were previously committed. Revoke them in Kaggle, even after merging their deletion. A GitHub token was also embedded in this checkout's remote URL; revoke that token in GitHub. The remote now uses a clean HTTPS URL, and local Kaggle files are ignored and untracked. Existing Git history still contains the Kaggle credentials. After revocation, coordinate any history cleanup with collaborators; do not blindly force-push.
+**[Launch PlantDoc](https://plant-disease-detector-aman.streamlit.app/)**
 
-## Run locally
+The multipage application is deployed on **Streamlit Community Cloud**. The repository also includes a Flask interface and prediction API for local use or separate hosting.
 
-Use Python 3.11. The existing Windows environment is `plantdisease`:
+> **Experimental use:** Real-world diagnostic accuracy has not been established. Predictions and treatment information should be reviewed by an agricultural expert before action. A high model score does not guarantee a correct diagnosis.
+
+## Features
+
+- **Leaf image analysis:** EfficientNet-B3 classification across 38 plant-condition classes, including 26 disease classes and 12 healthy classes.
+- **Top-three predictions:** Displays the most likely conditions and their model scores.
+- **Uncertainty handling:** Withholds disease-specific treatment advice when confidence or the gap between the top two scores is insufficient.
+- **Grad-CAM heatmaps:** Shows image regions influencing accepted predictions, when heatmap generation succeeds.
+- **Plant encyclopedia:** Symptoms, causes, treatment, and prevention information for supported conditions.
+- **Government policies:** Farming scheme information, category filtering, and helplines from the project's reference content.
+- **Upload validation:** Accepts JPEG and PNG images, with server-side file-size and image-dimension limits.
+
+### Streamlit Pages
+
+| Page | Purpose |
+| --- | --- |
+| Home | Project overview, supported plants, and navigation |
+| Detect Disease | Image upload, model suggestions, and available heatmaps |
+| Plant Encyclopedia | Browse all supported plants |
+| Plant Details | Explore conditions associated with a selected plant |
+| Government Policies | Browse farming schemes and helpline information |
+
+### Supported Plants
+
+Apple, blueberry, cherry, corn, grape, orange, peach, bell pepper, potato, raspberry, soybean, squash, strawberry, and tomato.
+
+## Model and Evaluation
+
+| Property | Details |
+| --- | --- |
+| Architecture | EfficientNet-B3 |
+| Framework | PyTorch + timm |
+| Dataset | [New Plant Diseases Dataset](https://www.kaggle.com/datasets/vipoooool/new-plant-diseases-dataset), approximately 87,900 images across training and validation splits |
+| Model input | 224 × 224 RGB crop |
+| Preprocessing | Resize shortest edge to 256, center crop to 224, and apply ImageNet normalization |
+| Model hosting | [Hugging Face model repository](https://huggingface.co/iAmantripathi/plant-disease-detector) |
+| Pinned model revision | `bdd5d0dd60af6f4970a04ef62b3e173c2d4d98af` |
+
+### Validation Sample Results
+
+The saved model was evaluated on **760 images sampled from the existing validation split**, using 20 images per class and random seed `20261129`. One validation directory root was used to avoid sampling both copies present in the downloaded archive.
+
+| Measure | Result |
+| --- | --- |
+| Correct top-one predictions | **757 / 760 — 99.61%** |
+| Correct label among top three | **759 / 760 — 99.87%** |
+| Results accepted by the confidence checks | **754 / 760** |
+| Correct among accepted results | **754 / 754** |
+| Results marked uncertain | **6**, including all three incorrect top-one predictions |
+
+These are results from a **small, class-balanced validation sample**, not a full validation run or an independent held-out field-photo test. The augmented dataset may contain related images derived from the same source leaf. The results do not establish real-world accuracy or guarantee that accepted predictions will always be correct.
+
+## Project Structure
+
+```text
+Plant-Disease-Detector/
+├── streamlit_app.py                   # Multipage Streamlit interface
+├── app.py                             # Flask routes and upload validation
+├── inference.py                       # Model loading, inference, and Grad-CAM
+├── diseases.py                        # Plant and condition reference information
+├── class_indices.json                 # Model output labels
+├── requirements.txt                   # Python dependencies and CPU PyTorch versions
+├── packages.txt                       # Linux libraries for cloud deployment
+├── .env.example                       # Environment configuration reference
+├── gunicorn.conf.py                   # Flask production server configuration
+├── Procfile                           # Flask deployment start command
+├── templates/
+│   ├── home.html                      # Flask home and upload interface
+│   ├── plant.html                     # Flask plant details
+│   ├── policies.html                  # Policy content reused by Streamlit
+│   └── index.html                     # Legacy template
+├── static/app.js                      # Flask frontend interactions
+├── tests/
+│   ├── test_app.py                     # Python API and model integration tests
+│   └── test_frontend.cjs               # JavaScript frontend behavior checks
+├── .github/workflows/tests.yml        # GitHub Actions CI
+└── PlantDiseaseDetector_Training.ipynb # Training notebook
+```
+
+## Run Locally
+
+Use **Python 3.11**. Node.js is required only for the JavaScript checks.
+
+```bash
+git clone https://github.com/genocide-dj/Plant-Disease-Detector.git
+cd Plant-Disease-Detector
+python -m venv .venv
+```
+
+Activate the environment using the command appropriate for your terminal:
 
 ```powershell
-conda activate plantdisease
-cd E:\PlantDisease
-python app.py
+# Windows PowerShell
+.\.venv\Scripts\Activate.ps1
 ```
 
-Open http://127.0.0.1:5000. For a new environment:
+```bash
+# Linux / macOS
+source .venv/bin/activate
+```
 
-```sh
-python -m venv .venv
-# Activate .venv for your shell, then:
+Install dependencies:
+
+```bash
 python -m pip install -r requirements.txt
+```
+
+The requirements select CPU-only PyTorch wheels for the Windows/Linux deployment setup. macOS users may need platform-appropriate PyTorch versions instead of the `+cpu` wheel pins. On Debian-based Linux, OpenCV also requires the system libraries listed in `packages.txt`.
+
+### Streamlit Interface
+
+```bash
+python -m streamlit run streamlit_app.py
+```
+
+Open [localhost:8501](http://localhost:8501). Keep the `templates` folder: Streamlit reads the government-policy content from `templates/policies.html`.
+
+### Flask Interface
+
+```bash
 python app.py
 ```
 
-Direct dependencies are pinned to the local environment's versions. A clean Linux installation must still pass CI before release; this is not a complete transitive lockfile. `grad-cam` requires `opencv-python`, so do not also install the headless distribution into the same environment.
+Open [localhost:5000](http://localhost:5000).
 
-The model downloads on the first readiness check or prediction. Revision is fixed in `inference.py` to `bdd5d0dd60af6f4970a04ef62b3e173c2d4d98af`. Set `MODEL_PATH` to a trusted local checkpoint to avoid downloads. `torch.load` uses `weights_only=True`, and the checkpoint's label mapping is checked against the application's mapping. Image preprocessing matches the notebook: resize shortest edge to 256, center crop 224, then ImageNet normalization. The displayed image and heatmap use that same crop.
+The model is downloaded on the first prediction, or on the first Flask readiness check. Subsequent Streamlit predictions reuse a cached model resource. Initial model loading may take longer than later predictions.
 
 ## Configuration
 
-Set environment variables in your shell or hosting dashboard. `.env.example` is a reference; the app does not load `.env` files automatically.
+Set configuration values as environment variables. `.env.example` is a reference file; the application does not automatically load `.env` files.
 
-- `PORT`: development server port, default 5000; Gunicorn default 8000.
-- `MODEL_PATH`: optional trusted local checkpoint path.
-- `TORCH_NUM_THREADS`: default 2.
-- `CONFIDENCE_THRESHOLD`: default 0.70.
-- `CONFIDENCE_MARGIN`: default 0.15 between the top two probabilities.
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `MODEL_PATH` | Download the pinned model | Optional path to a trusted local checkpoint |
+| `TORCH_NUM_THREADS` | `2` | CPU threads used by PyTorch |
+| `CONFIDENCE_THRESHOLD` | `0.70` | Minimum top-one probability for an accepted result |
+| `CONFIDENCE_MARGIN` | `0.15` | Minimum probability gap between the top two predictions |
+| `PORT` | Flask: `5000`; Gunicorn: `8000` | Flask server port; hosting platforms can override it |
 
-Confidence defaults are provisional, not calibrated guarantees. They withhold disease-specific advice on uncertain results; they do **not** reliably detect unrelated images or unsupported plants. This requires additional data and evaluation, and potentially a separate rejection model. This project is an experimental demo, not a validated diagnostic service. Grad-CAM shows model attention, not confirmed disease boundaries. The notebook's validation accuracy is not a measurement of field-photo accuracy.
+The confidence thresholds are provisional and have not been calibrated for field photos. They do not reliably identify unrelated objects or unsupported plants.
 
-## Tests
+Model loading uses `weights_only=True`, checks the checkpoint's label mapping, and uses a fixed Hugging Face revision. The displayed image crop and heatmap align with the image passed to the model.
 
-```sh
+## Automated Testing
+
+The project includes **13 Python tests using `unittest`**, plus JavaScript frontend checks. Coverage includes valid and invalid uploads, file-size and pixel limits, missing files, concurrent requests, sanitized errors, model unavailability, uncertainty handling, and repeated Grad-CAM hook cleanup.
+
+Run the API tests:
+
+```bash
 python -m unittest discover -s tests -v
 ```
 
-For real-model tests, set `RUN_MODEL_TESTS=1`. To test using an already cached model without network access, also set `HF_HUB_OFFLINE=1`.
+Three real-model integration tests are skipped unless `RUN_MODEL_TESTS=1` is set. To include them in PowerShell:
 
 ```powershell
-$env:RUN_MODEL_TESTS='1'
-$env:HF_HUB_OFFLINE='1'
+$env:RUN_MODEL_TESTS = "1"
 python -m unittest discover -s tests -v
+```
+
+If the pinned model is already cached, set `HF_HUB_OFFLINE=1` to run without model-download requests. Leave offline mode unset when the model still needs to be downloaded.
+
+Run frontend checks:
+
+```bash
+node --check static/app.js
 node tests/test_frontend.cjs
 ```
 
-Model tests use synthetic images to verify execution, preprocessing, output format, uncertainty handling, and Grad-CAM hook cleanup. They do not measure classification accuracy. A release also needs labeled real leaf images, unsupported-input tests, and latency/memory measurements on the actual host.
+The JavaScript checks target the Flask frontend. Model integration tests use synthetic images to verify execution and output behavior; they do not measure classification accuracy. The Streamlit pages and live prediction flow were manually checked by the maintainer.
 
-## Linux deployment
+### Continuous Integration
 
-The Procfile runs `gunicorn -c gunicorn.conf.py app:app`: one process and two threads, with only one prediction at a time. Concurrent prediction requests receive HTTP 429. Configure the platform's health check to `/readyz` so traffic starts after model loading; `/healthz` checks only the HTTP process. Allow time for the initial model download and load. Use HTTPS at the hosting platform or reverse proxy.
+[GitHub Actions](https://github.com/genocide-dj/Plant-Disease-Detector/actions) installs dependencies and runs API, real-model integration, and frontend checks on Linux for pushes and pull requests. A successful Linux CI run was verified during development.
 
-For Render, select Python 3.11, use `pip install -r requirements.txt` as the build command and the Procfile command as the start command. Ensure the Linux image includes OpenCV's system libraries (commonly `libgl1` and `libglib2.0-0` on Debian-based systems). Check the platform build and startup logs before exposing the service. For a CPU-only host, install the matching torch/torchvision CPU wheels using PyTorch's official CPU package index before installing the requirements. This Windows checkout has not validated a clean Linux build or a hosting plan's available RAM.
+## Deployment
 
-Uploads accept JPEG/PNG up to 10 MB and 16 megapixels. API errors are JSON, invalid images are rejected, and uploads are not written to disk. Low-confidence results withhold treatment, while heatmap failures do not discard otherwise valid predictions.
+### Streamlit Community Cloud
 
-## Before public release
+The live demo is hosted on [Streamlit Community Cloud](https://share.streamlit.io/).
 
-1. Revoke exposed Kaggle and GitHub credentials; merge the untracking changes.
-2. Pass clean Linux CI and run `/readyz` and `/predict` on the intended host.
-3. Evaluate labeled field photos and unrelated images; calibrate rejection thresholds.
-4. Review treatment and government-policy content against current authoritative sources. Those content claims were not verified by the code fixes.
-5. Add a license if you want to publish under one; no license grant is implied here.
+Deployment settings:
+
+| Setting | Value |
+| --- | --- |
+| Repository | `genocide-dj/Plant-Disease-Detector` |
+| Branch | `main` |
+| Main file | `streamlit_app.py` |
+| Python version | `3.11` |
+
+`requirements.txt` declares the Python dependencies, and `packages.txt` declares the Linux libraries needed by OpenCV. The public model does not require Kaggle or GitHub tokens in application secrets.
+
+### Flask Hosting
+
+The Flask application can also run on a suitably provisioned Linux host:
+
+```bash
+gunicorn -c gunicorn.conf.py app:app
+```
+
+The configuration uses one worker process and two threads. Predictions are serialized, and overlapping Flask prediction requests receive HTTP 429. `/healthz` checks the HTTP process; `/readyz` checks model initialization.
+
+An earlier deployment on Render's 512 MB instance exceeded the memory limit. Successful deployment requires checking actual model-loading and inference memory usage; a successful package build alone is insufficient. Docker packaging is not currently included.
+
+## Security and Limitations
+
+- JPEG/PNG uploads are limited to 10 MB and 16 megapixels in the standard implementation. The application does not intentionally persist uploaded photos to disk.
+- Failed Flask requests return JSON errors without exposing internal exception details. Exceptions are logged server-side; structured JSON logging is not yet implemented.
+- Previously exposed Kaggle and GitHub credentials were reported revoked by the maintainer. Kaggle credential files were removed from the current Git tree. Historical commits may still contain obsolete values; history cleanup has not been claimed as complete.
+- Never commit credentials, `.env` files, dataset archives, or private images. Use the hosting platform's secrets configuration if an integration later requires credentials.
+- Disease information comes from `diseases.py`; the application does **not** use Anthropic-generated recommendations.
+- Grad-CAM highlights model attention, not confirmed disease boundaries. Heatmaps can be unavailable for uncertain results or generation failures.
+- Treatment guidance, government-scheme amounts, eligibility rules, and helplines require verification against current authoritative sources.
+- Independent field-photo evaluation, confidence calibration, and load testing remain future work.
+
+## License
+
+No license has been added to this repository. Do not assume the project is MIT-licensed; review applicable code, model, and dataset terms before reuse.
