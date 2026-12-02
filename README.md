@@ -135,6 +135,33 @@ Open [localhost:5000](http://localhost:5000).
 
 The model is downloaded on the first prediction, or on the first Flask readiness check. Subsequent Streamlit predictions reuse a cached model resource. Initial model loading may take longer than later predictions.
 
+## Run with Docker
+
+Docker Desktop must be running with Linux containers. Run these commands from the repository root:
+
+```powershell
+docker build -t plantdoc:local .
+docker run --rm --name plantdoc -p 127.0.0.1:8502:8501 plantdoc:local
+```
+
+Open [localhost:8502](http://localhost:8502) and keep the terminal running. Press Ctrl+C to stop the container. The image remains available for the next run. The port binding restricts access to this computer; this is a local Docker deployment, separate from the public Streamlit Community Cloud demo.
+
+The image uses Python 3.11, CPU-only PyTorch, and a non-root `plantdoc` user. It downloads the pinned public model at build time, sets `MODEL_PATH` to the packaged checkpoint, and disables Hugging Face network access at runtime. Building requires internet access and sufficient disk space for dependencies, the model, and build layers.
+
+The `.dockerignore` allowlist excludes local credentials, dataset archives, Git history, and other files not needed by the application. A Docker health check probes Streamlit's `/_stcore/health` endpoint; it checks the web server, not prediction accuracy or model readiness.
+
+### Test the Docker image
+
+Run the Python API and real-model integration tests without network access:
+
+```powershell
+docker run --rm --network none -e RUN_MODEL_TESTS=1 plantdoc:local python -m unittest discover -s tests -v
+```
+
+This enables all 13 Python tests, including model inference, uncertainty handling, and Grad-CAM hook cleanup. JavaScript frontend checks run separately in the existing GitHub Actions workflow; Node.js is not included in the runtime image.
+
+The maintainer has verified local container startup and a leaf-image prediction. Automated test results should be checked separately with the command above; a successful prediction does not establish classification accuracy.
+
 ## Configuration
 
 Set configuration values as environment variables. `.env.example` is a reference file; the application does not automatically load `.env` files.
@@ -210,7 +237,7 @@ gunicorn -c gunicorn.conf.py app:app
 
 The configuration uses one worker process and two threads. Predictions are serialized, and overlapping Flask prediction requests receive HTTP 429. `/healthz` checks the HTTP process; `/readyz` checks model initialization.
 
-An earlier deployment on Render's 512 MB instance exceeded the memory limit. Successful deployment requires checking actual model-loading and inference memory usage; a successful package build alone is insufficient. Docker packaging is not currently included.
+An earlier deployment on Render's 512 MB instance exceeded the memory limit. Successful deployment requires checking actual model-loading and inference memory usage; a successful package build alone is insufficient. A Docker setup for the Streamlit interface is included; see Run with Docker above.
 
 ## Security and Limitations
 

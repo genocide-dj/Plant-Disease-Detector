@@ -1,0 +1,19 @@
+# Exclude everything unless explicitly allowed below.
+**
+!Dockerfile
+!.dockerignore
+!requirements.txt
+!app.py
+!inference.py
+!diseases.py
+!class_indices.json
+!streamlit_app.py
+!templates/
+!templates/home.html
+!templates/plant.html
+!templates/policies.html
+!templates/index.html
+!static/
+!static/app.js
+!tests/
+!tests/test_app.py
